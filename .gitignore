@@ -80,3 +80,7 @@ typings/
 # End of https://www.gitignore.io/api/node
 
 /dist
+
+# Stryker (lab4/tools)
+.stryker-tmp/
+reports/stryker-incremental.json
