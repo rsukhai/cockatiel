@@ -83,4 +83,44 @@ describe('SamplingBreaker, characterization', () => {
     b.success(CircuitState.Closed);
     expect(b.failure(CircuitState.Closed)).to.equal(false);
   });
+
+  // Тест додано після першого мутаційного прогону: мутант на рядку 73 (текст помилки замінено
+  // порожнім) вижив, бо наявні тести перевіряють лише тип RangeError.
+  // ПОВЕДІНКА: помилка називає недопустиме значення порога.
+  // ЧОМУ: SamplingBreaker.ts#L73; текст узято з прогону 2026-12-02, а не з коду.
+  it('names the invalid threshold in the RangeError message', () => {
+    expect(() => new SamplingBreaker({ threshold: 2, duration: 10_000 })).to.throw(
+      RangeError,
+      'SamplingBreaker threshold should be between (0, 1), got 2',
+    );
+  });
+
+  // Тест додано після мутанта на рядку 140 (тіло циклу скидання вікон спорожнено): наявні тести
+  // перевіряли лише лічильники, а не самі вікна.
+  // ПОВЕДІНКА: після успішного виклику в стані HalfOpen всі вікна обнулено, крім одного:
+  // у вікні з індексом 3 лежить сам цей успіх (successes: 1, startedAt: 3000).
+  // ЧОМУ: success() спершу викликає resetWindows(), потім push(true) (SamplingBreaker.ts#L99-L105);
+  // скидання ставить startedAt = 0, тож push одразу перемикає на наступне вікно й запускає його
+  // з поточного часу 3000. Значення взято з прогону 2026-12-02: очікувалось «усі нулі», це хибне.
+  it('zeroes every window after a half-open success, then records that success', () => {
+    const b = create(0.0001);
+    for (let i = 0; i < 3; i++) {
+      b.failure(CircuitState.Closed);
+      clock.tick(1000);
+    }
+    b.success(CircuitState.HalfOpen);
+    const empty = { startedAt: 0, failures: 0, successes: 0 };
+    expect((b as any).windows.map((w: object) => ({ ...w }))).to.deep.equal([
+      empty,
+      empty,
+      empty,
+      { startedAt: 3000, failures: 0, successes: 1 },
+      empty,
+      empty,
+      empty,
+      empty,
+      empty,
+      empty,
+    ]);
+  });
 });
